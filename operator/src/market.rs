@@ -156,6 +156,7 @@ impl SignedState {
 /// A signed firm order as submitted over HTTP: the exact struct that was
 /// signed, plus the instrument's string id (validated against the hash).
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(Clone))]
 #[serde(rename_all = "camelCase")]
 pub struct SignedOrderBody {
     pub instrument_id: String,
