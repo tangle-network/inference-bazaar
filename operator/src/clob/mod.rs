@@ -554,7 +554,7 @@ mod pending_tests {
     //! them, and an unobserved batch is released for a re-drive at its deadline.
     use super::tests::*;
     use super::*;
-    use crate::market::now_unix;
+    use crate::market::{now_unix, SignedOrderBody};
     use inference_bazaar_matcher::match_epoch;
     use inference_bazaar_settlement::core::{batch_digest, order_digest};
     use inference_bazaar_settlement::{Order, Signer, SIDE_BUY, SIDE_SELL};
