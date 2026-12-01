@@ -554,7 +554,7 @@ mod pending_tests {
     //! them, and an unobserved batch is released for a re-drive at its deadline.
     use super::tests::*;
     use super::*;
-    use crate::market::now_unix;
+    use crate::market::{now_unix, SignedOrderBody};
     use inference_bazaar_matcher::match_epoch;
     use inference_bazaar_settlement::core::{batch_digest, order_digest};
     use inference_bazaar_settlement::{Order, Signer, SIDE_BUY, SIDE_SELL};
@@ -594,15 +594,14 @@ mod pending_tests {
 
     /// Admit a crossing pair, build the exact proposal a proposer would
     /// broadcast, and co-sign it via `attest` — the post-quorum state on a peer.
-    fn cosigned_pair(clob: &Arc<Clob>, proposer: &Signer, epoch: u64) -> (B256, B256) {
+    fn cosigned_pair(clob: &Arc<Clob>, proposer: &Signer, epoch: u64) -> (SignedOrderBody, B256) {
         let seller = signer_b(0x22);
         let buyer = signer_b(0x21);
         let sell = signed_body(clob, &seller, SIDE_SELL, 14_000_000, 1000, 1);
         let buy = signed_body(clob, &buyer, SIDE_BUY, 15_000_000, 1000, 2);
         let sell_digest = order_digest(&sell.order, clob.domain());
-        let buy_digest = order_digest(&buy.order, clob.domain());
         clob.admit(sell).unwrap();
-        clob.admit(buy).unwrap();
+        clob.admit(buy.clone()).unwrap();
 
         let orders: Vec<inference_bazaar_settlement::SignedOrder> = clob.snapshot(INST, epoch);
         assert_eq!(orders.len(), 2);
@@ -627,13 +626,13 @@ mod pending_tests {
             .attest(wire)
             .expect("peer must co-sign an honest batch");
         assert_eq!(att.attester, clob.me);
-        (buy_digest, sell_digest)
+        (buy, sell_digest)
     }
 
     #[test]
     fn cosigned_orders_are_pending_not_pruned() {
         let (clob, proposer, epoch) = peer_clob();
-        cosigned_pair(&clob, &proposer, epoch);
+        let (buy, _) = cosigned_pair(&clob, &proposer, epoch);
         // Retained in the pool…
         assert_eq!(clob.pool.lock().unwrap().len(), 2);
         // …but excluded from matching (cannot double-match while the batch may land)…
@@ -642,9 +641,7 @@ mod pending_tests {
         assert!(clob.settled.lock().unwrap().is_empty());
         assert_eq!(clob.pending_batch_nonces(), vec![0]);
         // A replayed pending order keeps its pending state (no silent un-pend).
-        let buyer = signer_b(0x21);
-        let again = signed_body(&clob, &buyer, SIDE_BUY, 15_000_000, 1000, 2);
-        clob.admit(again).unwrap();
+        clob.admit(buy).unwrap();
         assert!(clob.snapshot(INST, epoch).is_empty());
     }
 
@@ -676,16 +673,15 @@ mod pending_tests {
     #[test]
     fn observed_batch_confirms_and_never_resttles() {
         let (clob, proposer, epoch) = peer_clob();
-        let (buy_digest, sell_digest) = cosigned_pair(&clob, &proposer, epoch);
+        let (buy, sell_digest) = cosigned_pair(&clob, &proposer, epoch);
+        let buy_digest = order_digest(&buy.order, clob.domain());
         // The watcher observes bookNonce advance past 0 → confirm.
         assert_eq!(clob.confirm_batch(0), 2);
         assert!(clob.pool.lock().unwrap().is_empty());
         assert!(clob.settled.lock().unwrap().contains_key(&buy_digest));
         assert!(clob.settled.lock().unwrap().contains_key(&sell_digest));
         // Replays are refused as settled — a late second landing cannot re-match.
-        let buyer = signer_b(0x21);
-        let replay = signed_body(&clob, &buyer, SIDE_BUY, 15_000_000, 1000, 2);
-        let err = clob.admit(replay).unwrap_err();
+        let err = clob.admit(buy).unwrap_err();
         assert_eq!(err.0, axum::http::StatusCode::CONFLICT);
         assert!(err.1.contains("settled in a prior batch"), "{:?}", err);
     }
