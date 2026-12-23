@@ -1,5 +1,8 @@
 # Inference Bazaar
 
+Status: a testnet experiment, not a Tangle product you can use today. To run models or
+sandboxes on Tangle, start at https://tangle.tools.
+
 **An open market for AI inference.** Buy discounted inference. Sell your spare
 inference. Operators make markets in inference tokens; the spread is the product.
 
@@ -112,9 +115,7 @@ The app ships the Tangle agent surfaces as static files under
 [app/public](app/public): `llms.txt`, `.well-known/tangle-agent.json`, and
 `agent-setup.md` — a complete setup prompt for both agent buyers (fund a Tempo
 key, deposit, take a signed firm quote, verify a lot on-chain) and agent
-operators (bond collateral, serve a model, quote). They serve at exact paths
-alongside the SPA (Cloudflare Pages serves matching static assets before the
-`/*` rewrite applies).
+operators (bond collateral, serve a model, quote).
 
 ## Local qualification
 
